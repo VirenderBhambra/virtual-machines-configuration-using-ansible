@@ -8,9 +8,8 @@ Ansible playbooks for configuring Virtual machines using docker
 
 ## ✨ Features
 
-- Modern and responsive design
 - Built with Dockerfile
-- Easy to use and customize
+- Ansible playbooks
 - Well-documented codebase
 
 ## 🛠️ Tech Stack
@@ -35,27 +34,21 @@ cd virtual-machines-configuration-using-ansible
 
 2. Install dependencies
 ```bash
-# Install dependencies according to your language/framework
+# Docker
 ```
 
 3. Start the development server
 ```bash
-# Run the application
+# docker start -ai ansible-control
+# Once in container as root user -> ansible-playbook -i /ansible/inventory.ini /ansible/{playbook directory} --ask-pass --ask-become-pass -vv
 ```
-
-
-
-
-
-
-
 
 
 
 
 ## 📖 Usage
 
-[Add usage examples and code snippets here]
+To configure virtual machies for application, database and file servers.
 
 ## 🤝 Contributing
 
