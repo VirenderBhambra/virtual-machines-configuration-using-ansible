@@ -1,0 +1,73 @@
+- hosts: app_vm
+  become: yes
+  vars:
+    nfs_dir: "/etc/nfs-client-ip-config"
+    nfs_server_file: "{{ nfs_dir }}/nfs_server.txt"
+    nfs_share: "/srv/nfs_share"
+    mount_point: "/mnt/nfs_share"
+    reload_script: "{{ nfs_dir }}/reload_nfs.sh"
+
+  tasks:
+    - name: Create NFS config directory
+      file:
+        path: "{{ nfs_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Ensure NFS server file exists
+      copy:
+        dest: "{{ nfs_server_file }}"
+        content: "192.168.1.100\n"   # default IP
+        owner: root
+        group: root
+        mode: '0644'
+        force: no
+
+    - name: Read NFS server IP from file
+      command: cat "{{ nfs_server_file }}"
+      register: nfs_ip_result
+
+    - name: Set fact for NFS server IP
+      set_fact:
+        nfs_server: "{{ nfs_ip_result.stdout }}"
+
+    - name: Install NFS client packages
+      apt:
+        name: nfs-common
+        state: present
+        update_cache: yes
+
+    - name: Create mount point directory
+      file:
+        path: "{{ mount_point }}"
+        state: directory
+        mode: '0755'
+
+    - name: Create NFS reload script
+      copy:
+        dest: "{{ reload_script }}"
+        mode: '0755'
+        content: |
+          #!/bin/bash
+          MOUNT_POINT="{{ mount_point }}"
+          NFS_SHARE="{{ nfs_share }}"
+          NFS_SERVER=$(cat "{{ nfs_server_file }}")
+
+          # Unmount if already mounted
+          mountpoint -q $MOUNT_POINT && umount $MOUNT_POINT
+
+          # Mount from the server in the txt file
+          mount -t nfs $NFS_SERVER:$NFS_SHARE $MOUNT_POINT
+
+    - name: Mount NFS share immediately
+      command: "{{ reload_script }}"
+
+    - name: Ensure NFS share persists after reboot
+      mount:
+        src: "{{ nfs_server }}:{{ nfs_share }}"
+        path: "{{ mount_point }}"
+        fstype: nfs
+        opts: rw,sync
+        state: present

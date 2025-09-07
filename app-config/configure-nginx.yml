@@ -1,0 +1,77 @@
+- hosts: app_vm
+  become: yes
+  vars:
+    tomcat_ip: 10.0.2.15
+    tomcat_port: 8080
+    nginx_conf_path: /etc/nginx/sites-available/tomcat_proxy
+    nginx_conf_link: /etc/nginx/sites-enabled/tomcat_proxy
+    tomcat_upstream_file: /etc/nginx/conf.d/tomcat_upstream.conf
+
+  tasks:
+    - name: Install Nginx
+      apt:
+        name: nginx
+        state: present
+        update_cache: yes
+
+    - name: Create upstream config file with Tomcat IP
+      copy:
+        dest: "{{ tomcat_upstream_file }}"
+        content: |
+          upstream tomcat_backend {
+              server {{ tomcat_ip }}:{{ tomcat_port }};
+          }
+
+    - name: Configure Nginx as reverse proxy for Tomcat (uses upstream file)
+      copy:
+        dest: "{{ nginx_conf_path }}"
+        content: |
+          server {
+              listen 80;
+              server_name iotep.def;
+
+              return 301 https://$host$request_uri;
+          }
+          server {
+              listen 443 ssl;
+              server_name iotep.def;
+
+              ssl_certificate /etc/ssl/certs/tomcat-selfsigned.crt;
+              ssl_certificate_key /etc/ssl/private/tomcat-selfsigned.key;
+
+              location / {
+                  proxy_pass http://tomcat_backend;
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Real-IP $remote_addr;
+                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                  proxy_set_header X-Forwarded-Proto $scheme;
+              }
+          }
+
+    - name: Remove default Nginx site if exists
+      file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+
+    - name: Enable Tomcat Nginx site
+      file:
+        src: "{{ nginx_conf_path }}"
+        dest: "{{ nginx_conf_link }}"
+        state: link
+        force: yes
+
+    - name: Test Nginx configuration
+      command: nginx -t
+      register: nginx_test
+      ignore_errors: yes
+
+    - name: Fail if Nginx config test failed
+      fail:
+        msg: "Nginx configuration test failed"
+      when: nginx_test.rc != 0
+
+    - name: Restart Nginx to apply configuration
+      systemd:
+        name: nginx
+        state: restarted
+        enabled: yes
