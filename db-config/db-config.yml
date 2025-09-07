@@ -1,0 +1,105 @@
+
+- name: Setup PostgreSQL and pgAdmin
+  hosts: db_vm
+  become: true
+  vars:
+    postgres_password: "123456"
+    new_db: "IOTEP_DB"
+    new_user: "iotep_user"
+    new_user_password: "iotep_password"
+
+  tasks:
+    - name: Install psycopg2 Python library for PostgreSQL
+      apt:
+        name: python3-psycopg2
+        state: present
+      become: true
+
+    - name: Install PostgreSQL and dependencies
+      apt:
+        name:
+          - postgresql
+          - postgresql-contrib
+        state: present
+        update_cache: true
+
+    - name: Ensure PostgreSQL service is running
+      service:
+        name: postgresql
+        state: started
+        enabled: true
+
+    - name: Set password for the postgres user
+      become_user: postgres
+      postgresql_user:
+        name: postgres
+        password: "{{ postgres_password }}"
+
+    - name: Create a new PostgreSQL database
+      become_user: postgres
+      postgresql_db:
+        name: "{{ new_db }}"
+        state: present
+
+    - name: Create a new PostgreSQL user
+      become_user: postgres
+      postgresql_user:
+        name: "{{ new_user }}"
+        password: "{{ new_user_password }}"
+        state: present
+
+    - name: Grant ALL privileges on database to user
+      become_user: postgres
+      postgresql_privs:
+        database: "{{ new_db }}"
+        roles: "{{ new_user }}"
+        privs: ALL
+        type: database
+
+    - name: Allow PostgreSQL 16 to listen on all interfaces
+      lineinfile:
+        path: "/etc/postgresql/16/main/postgresql.conf"
+        regexp: "^#?listen_addresses =.*"
+        line: "listen_addresses = '*'"
+      notify: Restart PostgreSQL
+
+    - name: Install pgAdmin4 (Web version)
+      block:
+        - name: Install required dependencies for pgAdmin
+          apt:
+            name:
+              - curl
+              - ca-certificates
+              - gnupg
+              - lsb-release
+            state: present
+            update_cache: true
+
+        - name: Add pgAdmin APT repository key
+          apt_key:
+            url: https://www.pgadmin.org/static/packages_pgadmin_org.pub
+            state: present
+
+        - name: Add pgAdmin repository
+          apt_repository:
+            repo: "deb https://ftp.postgresql.org/pub/pgadmin/pgadmin4/apt/{{ ansible_distribution_release }} pgadmin4 main"
+            state: present
+            filename: "pgadmin4"
+
+        - name: Install pgAdmin packages
+          apt:
+            name:
+              - pgadmin4-web
+            state: present
+            update_cache: true
+
+        - name: Configure pgAdmin (run setup script)
+          command: /usr/pgadmin4/bin/setup-web.sh
+          args:
+            creates: /var/lib/pgadmin/pgadmin4.db
+
+  handlers:
+    - name: Restart PostgreSQL
+      service:
+        name: postgresql
+        state: restarted
